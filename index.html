@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EKO RADAR — Prototip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0A1612;--panel:#0F211B;--panel-2:#13291F;--line:#1E3A2C;
+    --green:#3CE391;--green-dim:#1F6A4A;--amber:#F2B84B;--red:#F2545B;
+    --text:#E6F4EB;--muted:#6E9A82;
+    --display:'Space Grotesk',sans-serif;--body:'Inter',sans-serif;--mono:'JetBrains Mono',monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:radial-gradient(ellipse at top,#0D1F18 0%,var(--bg) 60%);color:var(--text);font-family:var(--body);padding:20px;min-height:100vh;}
+  .wrap{max-width:980px;margin:0 auto;}
+
+  /* HEADER */
+  .topbar{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:22px;flex-wrap:wrap;gap:10px;}
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand-mark{width:38px;height:38px;border-radius:50%;border:2px solid var(--green);display:flex;align-items:center;justify-content:center;position:relative;flex-shrink:0;}
+  .brand-mark::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);}
+  .brand-mark::after{content:'';position:absolute;inset:-2px;border-radius:50%;border-top:2px solid var(--green);opacity:.5;animation:spin 3s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  h1{font-family:var(--display);font-size:22px;letter-spacing:0.04em;margin:0;font-weight:700;}
+  .subtitle{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.05em;margin-top:2px;}
+  .status{font-family:var(--mono);font-size:11px;color:var(--green);display:flex;align-items:center;gap:6px;}
+  .status .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+
+  /* TABS */
+  .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;}
+  .tab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel-2);color:var(--muted);cursor:pointer;transition:all .15s;}
+  .tab.active{border-color:var(--green);color:var(--green);background:rgba(60,227,145,0.08);}
+
+  /* GRID */
+  .grid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;}
+  @media(max-width:760px){.grid{grid-template-columns:1fr;}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;}
+  .panel-label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:10px;}
+
+  /* CAMERA FRAME */
+  .camframe{position:relative;aspect-ratio:4/3;background:#081310;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);}
+  .camframe img,.camframe video{width:100%;height:100%;object-fit:cover;display:block;}
+  .placeholder{color:var(--muted);font-family:var(--mono);font-size:12px;text-align:center;padding:20px;}
+  .corner{position:absolute;width:22px;height:22px;border-color:var(--green);opacity:.8;}
+  .corner.tl{top:8px;left:8px;border-top:2px solid;border-left:2px solid;}
+  .corner.tr{top:8px;right:8px;border-top:2px solid;border-right:2px solid;}
+  .corner.bl{bottom:8px;left:8px;border-bottom:2px solid;border-left:2px solid;}
+  .corner.br{bottom:8px;right:8px;border-bottom:2px solid;border-right:2px solid;}
+  .sweep{position:absolute;inset:0;display:none;background:conic-gradient(from 0deg,rgba(60,227,145,0.35),transparent 35%);animation:rotate 1.4s linear infinite;pointer-events:none;}
+  .sweep.active{display:block;}
+  @keyframes rotate{to{transform:rotate(360deg);}}
+  .scanline{position:absolute;left:0;right:0;height:2px;background:var(--green);box-shadow:0 0 10px var(--green);display:none;pointer-events:none;}
+  .scanline.active{display:block;animation:scan 1.4s ease-in-out infinite;}
+  @keyframes scan{0%{top:4%;}50%{top:92%;}100%{top:4%;}}
+  .rec{position:absolute;top:10px;left:10px;font-family:var(--mono);font-size:10px;color:var(--red);display:none;align-items:center;gap:5px;z-index:10;}
+  .rec.active{display:flex;}
+  .rec .d{width:6px;height:6px;border-radius:50%;background:var(--red);animation:pulse 1s infinite;}
+
+  /* LIVE CAM OVERLAYS */
+  .cam-timer{position:absolute;top:10px;right:10px;font-family:var(--mono);font-size:11px;color:var(--red);background:rgba(0,0,0,0.6);padding:3px 8px;border-radius:4px;display:none;z-index:10;}
+  .cam-timer.active{display:block;}
+  .cam-status{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10px;color:var(--green);background:rgba(0,0,0,0.65);padding:4px 10px;border-radius:4px;display:none;white-space:nowrap;z-index:10;}
+  .cam-status.active{display:block;}
+
+  /* VIDEO PROGRESS */
+  .video-progress{margin-top:10px;display:none;}
+  .video-progress.active{display:block;}
+  .vp-label{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:5px;}
+  .vp-bar{height:4px;background:var(--panel-2);border-radius:2px;overflow:hidden;}
+  .vp-fill{height:100%;background:var(--green);border-radius:2px;transition:width .3s;}
+
+  /* MULTI IMAGE */
+  .multi-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+  .thumb{width:60px;height:45px;object-fit:cover;border-radius:4px;border:1px solid var(--line);}
+  .thumb.violation-thumb{border-color:var(--red);box-shadow:0 0 6px rgba(242,84,91,0.5);}
+  .multi-count{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px;}
+
+  /* CONTROLS */
+  .controls{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center;}
+  input[type=file]{display:none;}
+  .btn{font-family:var(--body);font-weight:600;font-size:13px;padding:10px 16px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;transition:all .15s;}
+  .btn:hover{border-color:var(--green);}
+  .btn.primary{background:var(--green);color:#06150F;border-color:var(--green);}
+  .btn.primary:hover{background:#52F2A4;}
+  .btn.danger{background:rgba(242,84,91,0.15);border-color:var(--red);color:var(--red);}
+  .btn.danger:hover{background:rgba(242,84,91,0.3);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .hint{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.5;}
+
+  /* RESULT PANEL */
+  .result-empty{color:var(--muted);font-size:13px;font-family:var(--mono);line-height:1.6;}
+  .result-card{display:none;}
+  .result-card.active{display:block;}
+  .verdict{display:flex;align-items:center;gap:10px;padding:12px;border-radius:8px;margin-bottom:14px;}
+  .verdict.violation{background:rgba(242,84,91,0.12);border:1px solid rgba(242,84,91,0.4);}
+  .verdict.clean{background:rgba(60,227,145,0.1);border:1px solid rgba(60,227,145,0.4);}
+  .verdict-icon{font-size:22px;}
+  .verdict-text{font-family:var(--display);font-weight:600;font-size:15px;}
+  .verdict.violation .verdict-text{color:var(--red);}
+  .verdict.clean .verdict-text{color:var(--green);}
+  .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;gap:10px;}
+  .row:last-child{border-bottom:none;}
+  .row-label{color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:.04em;flex-shrink:0;}
+  .row-val{text-align:right;font-weight:500;}
+  .conf-bar{height:6px;background:var(--panel-2);border-radius:3px;overflow:hidden;margin-top:4px;}
+  .conf-fill{height:100%;background:var(--green);border-radius:3px;transition:width .6s ease;}
+  .desc-box{margin-top:14px;padding:12px;background:var(--panel-2);border-radius:7px;font-size:13px;line-height:1.6;color:#CFE8DA;}
+
+  /* VIDEO FRAMES SUMMARY */
+  .frames-summary{margin-top:12px;padding:10px;background:var(--panel-2);border-radius:7px;display:none;}
+  .frames-summary.active{display:block;}
+  .frames-title{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;}
+  .frame-chips{display:flex;flex-wrap:wrap;gap:5px;}
+  .chip{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:4px;cursor:default;}
+  .chip.v{background:rgba(242,84,91,0.18);color:var(--red);}
+  .chip.c{background:rgba(60,227,145,0.18);color:var(--green);}
+
+  /* VIOLATION FRAME SCREENSHOT */
+  .violation-frame{margin-top:12px;display:none;}
+  .violation-frame.active{display:block;}
+  .vf-label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--red);text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+  .vf-label::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red);flex-shrink:0;}
+  .vf-img-wrap{position:relative;border-radius:6px;overflow:hidden;border:1px solid rgba(242,84,91,0.5);}
+  .vf-img-wrap img{width:100%;display:block;}
+  .vf-badge{position:absolute;top:8px;left:8px;font-family:var(--mono);font-size:10px;background:rgba(242,84,91,0.85);color:#fff;padding:3px 8px;border-radius:4px;}
+  .vf-download{display:block;margin-top:8px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);padding:7px;border-radius:6px;border:1px solid var(--line);background:var(--panel);cursor:pointer;text-decoration:none;transition:border-color .15s;}
+  .vf-download:hover{border-color:var(--red);color:var(--red);}
+
+  /* LOG */
+  .log{margin-top:16px;}
+  .log-item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:6px;background:var(--panel-2);margin-bottom:6px;font-size:12px;}
+  .log-tag{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:4px;}
+  .log-tag.v{background:rgba(242,84,91,0.18);color:var(--red);}
+  .log-tag.c{background:rgba(60,227,145,0.18);color:var(--green);}
+
+  .footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10.5px;color:var(--muted);line-height:1.6;}
+  .footer b{color:var(--amber);}
+
+  canvas{display:none;}
+
+  /* MULTI THUMBS */
+  .multi-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;}
+  .multi-thumbs .thumb{width:52px;height:40px;object-fit:cover;border-radius:4px;border:2px solid var(--line);cursor:pointer;transition:border-color .15s;}
+  .multi-thumbs .thumb:hover{border-color:var(--green);}
+  .multi-thumbs .thumb.violation-thumb{border-color:var(--red);}
+  .multi-count{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:5px;}
+
+  /* CAMERA FLIP BTN */
+  .cam-flip{position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.55);border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;z-index:10;transition:border-color .15s;}
+  .cam-flip:hover{border-color:var(--green);color:var(--green);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>EKO RADAR</h1>
+        <div class="subtitle">AI ASOSIDA CHIQINDI MONITORING MODULI — PROTOTIP</div>
+      </div>
+    </div>
+    <div class="status"><span class="dot"></span> TIZIM FAOL</div>
+  </div>
+
+  <div class="grid">
+
+    <!-- INPUT PANEL -->
+    <div class="panel">
+      <div class="panel-label">Kamera kadri</div>
+
+      <!-- MODE TABS -->
+      <div class="tabs">
+        <div class="tab active" id="tabImg"   onclick="switchMode('image')">📷 RASM</div>
+        <div class="tab"        id="tabMulti" onclick="switchMode('multi')">🎞 KO'P RASM</div>
+        <div class="tab"        id="tabCam"   onclick="switchMode('video')">🎥 VIDEO</div>
+      </div>
+
+      <div class="camframe" id="camframe">
+        <div class="placeholder" id="placeholder">Tahlil qilinadigan fayl hali yuklanmagan.<br>Pastdan rasm yoki video yuklang.</div>
+        <!-- single image preview -->
+        <img id="preview" style="display:none;">
+        <!-- multi image main frame -->
+        <div id="multiActiveFrame" style="display:none;width:100%;height:100%;"><img id="multiMainImg" style="width:100%;height:100%;object-fit:cover;display:block;"></div>
+        <!-- video playback -->
+        <video id="playbackVideo" controls style="display:none;"></video>
+
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+        <div class="sweep" id="sweep"></div>
+        <div class="scanline" id="scanline"></div>
+        <div class="rec" id="rec"><span class="d"></span>TAHLIL</div>
+        <!-- camera-mode overlays -->
+        <div class="rec" id="recLive" style="display:none;"><span class="d" style="background:var(--red);"></span>REC</div>
+        <div class="cam-timer" id="camTimer">00:00</div>
+        <div class="cam-status" id="camStatus"></div>
+        <button class="cam-flip" id="camFlip" onclick="flipCamera()" style="display:none;">🔄</button>
+      </div>
+
+      <!-- Multi image thumbnails -->
+      <div id="multiThumbsWrap" style="display:none;">
+        <div class="multi-thumbs" id="multiThumbs"></div>
+        <div class="multi-count" id="multiCount"></div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="video-progress" id="videoProgress">
+        <div class="vp-label" id="vpLabel">Tahlil qilinmoqda…</div>
+        <div class="vp-bar"><div class="vp-fill" id="vpFill" style="width:0%"></div></div>
+      </div>
+
+      <div class="controls" id="controls">
+        <!-- Image mode -->
+        <div id="imgControls">
+          <label class="btn" for="fileInput">Rasm yuklash</label>
+          <input type="file" id="fileInput" accept="image/*">
+        </div>
+        <!-- Multi image mode -->
+        <div id="vidControls" style="display:none;">
+          <label class="btn" for="multiInput">Rasmlar tanlash</label>
+          <input type="file" id="multiInput" accept="image/*" multiple>
+        </div>
+        <!-- Camera mode -->
+        <div id="camControls" style="display:none;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" id="startCamBtn"  onclick="startCamera()">📷 Kamerani yoqish</button>
+          <button class="btn danger" id="recBtn" onclick="toggleRecording()" style="display:none;">⏺ Yozishni boshlash</button>
+          <button class="btn" id="analyzeRecBtn" onclick="analyzeRecording()" style="display:none;" disabled>Tahlil qilish</button>
+        </div>
+
+        <button class="btn primary" id="analyzeBtn" disabled>Tahlil qilish</button>
+      </div>
+      <div class="hint" id="hintText">
+        Sinov uchun: axlat tashlangan joy, belgilanmagan joyda chekayotgan shaxs yoki toza ko'cha rasmini yuklang.
+      </div>
+    </div>
+
+    <!-- RESULT PANEL -->
+    <div class="panel">
+      <div class="panel-label">Tahlil natijasi</div>
+      <div id="resultEmpty" class="result-empty">
+        Hozircha ma'lumot yo'q.<br>Fayl yuklab, "Tahlil qilish" tugmasini bosing.
+      </div>
+
+      <div class="result-card" id="resultCard">
+        <div class="verdict" id="verdict">
+          <div class="verdict-icon" id="verdictIcon"></div>
+          <div class="verdict-text" id="verdictText"></div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">ISHONCHLILIK</div>
+          <div class="row-val" id="confVal">—</div>
+        </div>
+        <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+
+        <div class="row" style="margin-top:8px;">
+          <div class="row-label">TOIFA</div>
+          <div class="row-val" id="categoryVal">—</div>
+        </div>
+        <div class="row">
+          <div class="row-label">HUQUQIY ASOS</div>
+          <div class="row-val" id="legalVal">—</div>
+        </div>
+        <div class="row">
+          <div class="row-label">TAXMINIY JARIMA</div>
+          <div class="row-val" id="fineVal">—</div>
+        </div>
+
+        <div class="desc-box" id="descVal"></div>
+
+        <div class="frames-summary" id="framesSummary">
+          <div class="frames-title">Kadrlar tahlili</div>
+          <div class="frame-chips" id="frameChips"></div>
+        </div>
+
+        <div class="violation-frame" id="violationFrame">
+          <div class="vf-label">Qoidabuzarlik aniqlangan kadr</div>
+          <div class="vf-img-wrap">
+            <img id="vfImg" src="" alt="Qoidabuzarlik kadri">
+            <div class="vf-badge" id="vfBadge">⚠ BUZILISH</div>
+          </div>
+          <a class="vf-download" id="vfDownload" download="qoidabuzarlik_kadri.jpg">⬇ Kadrni yuklab olish</a>
+        </div>
+      </div>
+
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <b>Eslatma:</b> bu — AI tahlil imkoniyatlarini ko'rsatuvchi PROTOTIP. Real tizimga aylantirish uchun
+    tuman ekologiya nazorati / IIB bilan rasmiy hamkorlik, qonuniy vakolat va ma'lumotlarni
+    tegishli organga uzatish tartibi belgilanishi shart. Tizim hozircha jarima solmaydi — faqat tahlil va tavsiya beradi.
+  </div>
+
+</div>
+
+<!-- hidden canvas for frame extraction -->
+<canvas id="frameCanvas"></canvas>
+
+<script>
+// ===================== STATE =====================
+let currentBase64   = null;
+let currentMediaType = null;
+let currentMode     = 'image';
+let multiImages     = [];
+let scanCount       = 0;
+
+// camera state
+let mediaStream     = null;
+let mediaRecorder   = null;
+let recordedChunks  = [];
+let recordingBlob   = null;
+let isRecording     = false;
+let recTimerInterval= null;
+let recSeconds      = 0;
+let facingMode      = 'environment'; // back camera default
+
+// DOM refs
+const fileInput   = document.getElementById('fileInput');
+const multiInput  = document.getElementById('multiInput');
+const preview     = document.getElementById('preview');
+const placeholder = document.getElementById('placeholder');
+const analyzeBtn  = document.getElementById('analyzeBtn');
+const sweep       = document.getElementById('sweep');
+const scanline    = document.getElementById('scanline');
+const rec         = document.getElementById('rec');
+const liveVideo   = document.getElementById('liveVideo');
+const playbackVideo = document.getElementById('playbackVideo');
+
+// ===================== MODE SWITCH =====================
+function switchMode(mode) {
+  // stop camera if switching away
+  if (currentMode === 'camera' && mode !== 'camera') stopCamera();
+
+  currentMode = mode;
+
+  ['tabImg','tabMulti','tabCam'].forEach(id =>
+    document.getElementById(id).classList.remove('active')
+  );
+  document.getElementById(
+    mode === 'image' ? 'tabImg' : mode === 'multi' ? 'tabMulti' : 'tabCam'
+  ).classList.add('active');
+
+  // controls visibility
+  document.getElementById('imgControls').style.display  = mode === 'image'  ? '' : 'none';
+  document.getElementById('vidControls').style.display  = mode === 'multi'  ? '' : 'none';
+  document.getElementById('camControls').style.display  = mode === 'camera' ? 'flex' : 'none';
+  analyzeBtn.style.display = mode === 'camera' ? 'none' : '';
+  analyzeBtn.disabled = true;
+
+  // reset visuals
+  currentBase64 = null; multiImages = []; recordingBlob = null;
+  preview.style.display = 'none';
+  liveVideo.style.display = 'none';
+  playbackVideo.style.display = 'none';
+  document.getElementById('multiActiveFrame').style.display = 'none';
+  document.getElementById('multiThumbsWrap').style.display = 'none';
+  document.getElementById('videoProgress').style.display = 'none';
+  document.getElementById('camFlip').style.display = 'none';
+  document.getElementById('recLive').style.display = 'none';
+  document.getElementById('camTimer').classList.remove('active');
+  document.getElementById('camStatus').classList.remove('active');
+  document.getElementById('recBtn').style.display = 'none';
+  document.getElementById('analyzeRecBtn').style.display = 'none';
+  document.getElementById('startCamBtn').style.display = '';
+  placeholder.style.display = 'block';
+
+  const hints = {
+    image:  "Sinov uchun: axlat tashlangan joy yoki toza ko'cha rasmini yuklang.",
+    multi:  "Bir nechta rasm tanlang. Har biri alohida tahlil qilinadi.",
+    camera: "Kamerani yoqing, keyin yozib oling. Tugatgach kadrlar tahlil qilinadi."
+  };
+  document.getElementById('hintText').textContent = hints[mode];
+}
+
+// ===================== SINGLE IMAGE =====================
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  currentMediaType = file.type;
+  const reader = new FileReader();
+  reader.onload = () => {
+    currentBase64 = reader.result.split(',')[1];
+    preview.src = reader.result;
+    preview.style.display = 'block';
+    document.getElementById('multiActiveFrame').style.display = 'none';
+    placeholder.style.display = 'none';
+    analyzeBtn.disabled = false;
+  };
+  reader.readAsDataURL(file);
+});
+
+// ===================== MULTI IMAGE =====================
+multiInput.addEventListener('change', (e) => {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  multiImages = [];
+  document.getElementById('multiThumbs').innerHTML = '';
+
+  let loaded = 0;
+  files.forEach((file, i) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataURL = reader.result;
+      multiImages[i] = { base64: dataURL.split(',')[1], dataURL, name: file.name, type: file.type };
+      loaded++;
+
+      const img = document.createElement('img');
+      img.src = dataURL;
+      img.className = 'thumb';
+      img.dataset.idx = i;
+      img.onclick = () => showMainFrame(i);
+      document.getElementById('multiThumbs').appendChild(img);
+
+      if (loaded === files.length) {
+        multiImages = multiImages.filter(Boolean);
+        document.getElementById('multiCount').textContent = `${multiImages.length} ta rasm tanlandi`;
+        document.getElementById('multiThumbsWrap').style.display = 'block';
+        showMainFrame(0);
+        placeholder.style.display = 'none';
+        analyzeBtn.disabled = false;
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+});
+
+function showMainFrame(idx) {
+  const img = multiImages[idx];
+  if (!img) return;
+  document.getElementById('multiMainImg').src = img.dataURL;
+  document.getElementById('multiActiveFrame').style.display = 'block';
+  preview.style.display = 'none';
+  placeholder.style.display = 'none';
+}
+
+// ===================== CAMERA MODE =====================
+async function startCamera() {
+  try {
+    setCamStatus('Kamera ulanmoqda…');
+    if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+
+    liveVideo.srcObject = mediaStream;
+    liveVideo.style.display = 'block';
+    playbackVideo.style.display = 'none';
+    preview.style.display = 'none';
+    placeholder.style.display = 'none';
+
+    document.getElementById('startCamBtn').style.display = 'none';
+    document.getElementById('recBtn').style.display = '';
+    document.getElementById('camFlip').style.display = '';
+    setCamStatus('Kamera tayyor — yozishni boshlang');
+    recordingBlob = null;
+    document.getElementById('analyzeRecBtn').style.display = 'none';
+    document.getElementById('analyzeRecBtn').disabled = true;
+  } catch(err) {
+    setCamStatus('❌ Kameraga ruxsat berilmadi');
+    console.error(err);
+  }
+}
+
+function stopCamera() {
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(t => t.stop());
+    mediaStream = null;
+  }
+  if (isRecording) stopRecording();
+  liveVideo.srcObject = null;
+  liveVideo.style.display = 'none';
+}
+
+async function flipCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  await startCamera();
+}
+
+function toggleRecording() {
+  if (!isRecording) startRecording();
+  else stopRecording();
+}
+
+function startRecording() {
+  if (!mediaStream) return;
+  recordedChunks = [];
+  recordingBlob  = null;
+  recSeconds = 0;
+
+  // pick supported mime
+  const mimeType = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4']
+    .find(m => MediaRecorder.isTypeSupported(m)) || '';
+
+  mediaRecorder = new MediaRecorder(mediaStream, mimeType ? { mimeType } : {});
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = onRecordingStop;
+  mediaRecorder.start(100);
+
+  isRecording = true;
+  document.getElementById('recLive').style.display = 'flex';
+  document.getElementById('recBtn').textContent = '⏹ Yozishni to\'xtatish';
+  document.getElementById('recBtn').classList.add('danger');
+  document.getElementById('camFlip').style.display = 'none';
+
+  recTimerInterval = setInterval(() => {
+    recSeconds++;
+    const m = String(Math.floor(recSeconds/60)).padStart(2,'0');
+    const s = String(recSeconds % 60).padStart(2,'0');
+    document.getElementById('camTimer').textContent = `${m}:${s}`;
+    document.getElementById('camTimer').classList.add('active');
+  }, 1000);
+
+  setCamStatus('⏺ Yozilmoqda…');
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  isRecording = false;
+  clearInterval(recTimerInterval);
+  document.getElementById('recLive').style.display = 'none';
+  document.getElementById('camTimer').classList.remove('active');
+  document.getElementById('recBtn').textContent = '⏺ Qayta yozish';
+  document.getElementById('recBtn').classList.remove('danger');
+  document.getElementById('camFlip').style.display = '';
+  setCamStatus('Video qayta ishlanmoqda…');
+}
+
+function onRecordingStop() {
+  const mimeType = recordedChunks[0]?.type || 'video/webm';
+  recordingBlob = new Blob(recordedChunks, { type: mimeType });
+  const url = URL.createObjectURL(recordingBlob);
+
+  playbackVideo.src = url;
+  playbackVideo.style.display = 'block';
+  liveVideo.style.display = 'none';
+
+  document.getElementById('analyzeRecBtn').style.display = '';
+  document.getElementById('analyzeRecBtn').disabled = false;
+  setCamStatus(`✓ Video tayyor — ${recSeconds} soniya`);
+}
+
+function setCamStatus(msg) {
+  const el = document.getElementById('camStatus');
+  el.textContent = msg;
+  el.classList.add('active');
+}
+
+// ===================== ANALYZE RECORDING =====================
+async function analyzeRecording() {
+  if (!recordingBlob) return;
+
+  // Extract frames from video via canvas
+  setCamStatus('Kadrlar olinmoqda…');
+  document.getElementById('analyzeRecBtn').disabled = true;
+
+  const frames = await extractFrames(recordingBlob, 6); // up to 6 frames
+  if (!frames.length) {
+    setCamStatus('❌ Kadr olishda xatolik');
+    document.getElementById('analyzeRecBtn').disabled = false;
+    return;
+  }
+
+  // convert to multiImages format and run analyzeMulti
+  multiImages = frames.map((dataURL, i) => ({
+    base64: dataURL.split(',')[1],
+    dataURL,
+    name: `kadr_${i+1}.jpg`,
+    type: 'image/jpeg'
+  }));
+
+  // show thumbs
+  const thumbsWrap = document.getElementById('multiThumbsWrap');
+  const thumbsEl = document.getElementById('multiThumbs');
+  thumbsEl.innerHTML = '';
+  multiImages.forEach((img, i) => {
+    const el = document.createElement('img');
+    el.src = img.dataURL;
+    el.className = 'thumb';
+    el.onclick = () => {
+      document.getElementById('multiMainImg').src = img.dataURL;
+    };
+    thumbsEl.appendChild(el);
+  });
+  document.getElementById('multiCount').textContent = `${multiImages.length} ta kadr olib tahlil qilinadi`;
+  thumbsWrap.style.display = 'block';
+  playbackVideo.style.display = 'none';
+  document.getElementById('multiActiveFrame').style.display = 'block';
+  showMainFrame(0);
+
+  await analyzeMulti('VIDEO');
+  setCamStatus('✓ Tahlil tugadi');
+  document.getElementById('analyzeRecBtn').disabled = false;
+}
+
+function extractFrames(blob, maxFrames) {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.src = URL.createObjectURL(blob);
+    video.muted = true;
+    video.preload = 'metadata';
+
+    video.onloadedmetadata = () => {
+      const duration = video.duration;
+      if (!duration || duration === Infinity) { resolve([]); return; }
+
+      const count = Math.min(maxFrames, Math.max(1, Math.floor(duration)));
+      const times = [];
+      for (let i = 0; i < count; i++) {
+        times.push((duration / count) * i + (duration / count) * 0.1);
+      }
+
+      const canvas = document.getElementById('frameCanvas');
+      canvas.width  = 640;
+      canvas.height = 480;
+      const ctx = canvas.getContext('2d');
+      const frames = [];
+      let idx = 0;
+
+      function seekNext() {
+        if (idx >= times.length) { resolve(frames); return; }
+        video.currentTime = times[idx];
+      }
+
+      video.onseeked = () => {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        frames.push(canvas.toDataURL('image/jpeg', 0.85));
+        idx++;
+        seekNext();
+      };
+
+      video.onerror = () => resolve(frames);
+      seekNext();
+    };
+
+    video.onerror = () => resolve([]);
+  });
+}
+
+// ===================== ANALYZE DISPATCH =====================
+analyzeBtn.addEventListener('click', () => {
+  if (currentMode === 'image') analyzeImage();
+  else analyzeMulti('KO\'P RASM');
+});
+
+function setScanning(on) {
+  sweep.classList.toggle('active', on);
+  scanline.classList.toggle('active', on);
+  rec.classList.toggle('active', on);
+  analyzeBtn.disabled = on;
+  analyzeBtn.textContent = on ? 'Tahlil qilinmoqda…' : 'Tahlil qilish';
+}
+
+// ===================== SINGLE IMAGE ANALYZE =====================
+async function analyzeImage() {
+  if (!currentBase64) return;
+  setScanning(true);
+  document.getElementById('resultCard').classList.remove('active');
+  document.getElementById('resultEmpty').style.display = 'block';
+  document.getElementById('framesSummary').classList.remove('active');
+  document.getElementById('violationFrame').classList.remove('active');
+
+  try {
+    const result = await callAI(currentBase64, currentMediaType || 'image/jpeg');
+    renderResult(result, 'RASM');
+  } catch (err) {
+    console.error(err);
+    document.getElementById('resultEmpty').textContent = "Xatolik yuz berdi. Birozdan so'ng qaytadan urinib ko'ring.";
+  } finally {
+    setScanning(false);
+  }
+}
+
+// ===================== MULTI / VIDEO FRAME ANALYZE =====================
+async function analyzeMulti(sourceLabel) {
+  if (!multiImages.length) return;
+
+  const isFromBtn = !sourceLabel;
+  const label = sourceLabel || "KO'P RASM";
+
+  // scanning UI
+  sweep.classList.add('active');
+  scanline.classList.add('active');
+  rec.classList.add('active');
+  if (!isFromBtn) {
+    document.getElementById('analyzeRecBtn').disabled = true;
+  } else {
+    analyzeBtn.disabled = true;
+    analyzeBtn.textContent = 'Tahlil qilinmoqda…';
+  }
+
+  document.getElementById('resultCard').classList.remove('active');
+  document.getElementById('resultEmpty').style.display = 'block';
+  document.getElementById('resultEmpty').textContent = "Hozircha ma'lumot yo'q.\nFayl yuklab, \"Tahlil qilish\" tugmasini bosing.";
+  document.getElementById('framesSummary').classList.remove('active');
+  document.getElementById('violationFrame').classList.remove('active');
+
+  const vpEl    = document.getElementById('videoProgress');
+  const vpFill  = document.getElementById('vpFill');
+  const vpLabel = document.getElementById('vpLabel');
+  vpEl.style.display = 'block';
+  vpEl.classList.add('active');
+  vpFill.style.width = '0%';
+
+  const frameChips = document.getElementById('frameChips');
+  frameChips.innerHTML = '';
+
+  try {
+    const results = [];
+    let firstViolationDataURL = null;
+    let firstViolationIdx = -1;
+    const thumbEls = document.getElementById('multiThumbs').querySelectorAll('.thumb');
+
+    for (let i = 0; i < multiImages.length; i++) {
+      vpLabel.textContent = `Kadr ${i+1} / ${multiImages.length} tahlil qilinmoqda…`;
+      vpFill.style.width = Math.round((i / multiImages.length) * 100) + '%';
+
+      // show current frame in main
+      const mf = document.getElementById('multiActiveFrame');
+      const mm = document.getElementById('multiMainImg');
+      mm.src = multiImages[i].dataURL;
+      mf.style.display = 'block';
+      playbackVideo.style.display = 'none';
+
+      try {
+        const r = await callAI(multiImages[i].base64, multiImages[i].type || 'image/jpeg');
+        results.push(r);
+
+        if (r.violation_detected && firstViolationDataURL === null) {
+          firstViolationDataURL = multiImages[i].dataURL;
+          firstViolationIdx = i + 1;
+        }
+
+        if (thumbEls[i]) thumbEls[i].classList.toggle('violation-thumb', r.violation_detected);
+
+        const chip = document.createElement('span');
+        chip.className = 'chip ' + (r.violation_detected ? 'v' : 'c');
+        chip.textContent = `${i+1} · ${r.violation_detected ? '⚠' : '✓'}`;
+        chip.title = r.category || '';
+        frameChips.appendChild(chip);
+      } catch(e) {
+        console.warn('Frame', i, 'error:', e);
+      }
+    }
+
+    vpFill.style.width = '100%';
+    vpLabel.textContent = `${multiImages.length} ta kadr tahlil qilindi`;
+
+    const worst = results.find(r => r.violation_detected) || results[0];
+    if (worst) {
+      const avgConf = Math.round(results.reduce((s,r) => s + (Number(r.confidence)||0), 0) / results.length);
+      worst.confidence = avgConf;
+      const vCount = results.filter(r => r.violation_detected).length;
+      worst.description = `${label}: ${multiImages.length} ta kadrdan ${vCount} tasida qoidabuzarlik aniqlandi. ` + (worst.description || '');
+      renderResult(worst, label);
+      document.getElementById('framesSummary').classList.add('active');
+
+      if (firstViolationDataURL) {
+        document.getElementById('vfImg').src = firstViolationDataURL;
+        document.getElementById('vfDownload').href = firstViolationDataURL;
+        document.getElementById('vfDownload').download = `qoidabuzarlik_kadr_${firstViolationIdx}.jpg`;
+        document.getElementById('vfBadge').textContent = `⚠ KADR ${firstViolationIdx}`;
+        document.getElementById('violationFrame').classList.add('active');
+      }
+    }
+  } catch(err) {
+    console.error(err);
+    document.getElementById('resultEmpty').textContent = "Tahlilda xatolik. Qaytadan urinib ko'ring.";
+  } finally {
+    sweep.classList.remove('active');
+    scanline.classList.remove('active');
+    rec.classList.remove('active');
+    if (!isFromBtn) {
+      document.getElementById('analyzeRecBtn').disabled = false;
+    } else {
+      analyzeBtn.disabled = false;
+      analyzeBtn.textContent = 'Tahlil qilish';
+    }
+    setTimeout(() => { vpEl.style.display = 'none'; vpEl.classList.remove('active'); }, 3000);
+  }
+}
+
+// ===================== AI CALL =====================
+async function callAI(base64, mediaType) {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
+          {
+            type: "text",
+            text: `Sen mahalla hududidagi nazorat kamerasiga o'rnatilgan "Eko Radar" AI tahlil modulisan. Senga berilgan rasmni tahlil qil va quyidagi ikki turdagi qoidabuzarlikni aniqla:
+
+1. CHIQINDI TASHLASH: rasmda belgilanmagan joyga qattiq maishiy chiqindi, qurilish chiqindisi yoki boshqa axlat tashlangan holat bor-yo'qligini aniqla.
+   - Huquqiy asos: O'zbekiston MJK 91-1-modda
+   - Jarima: BHMning 1-3 baravari (375,000–1,125,000 so'm), takroriy holat 5-10 baravari (1,875,000–3,750,000 so'm)
+
+2. BELGILANMAGAN JOYDA CHEKISH: rasmda biror shaxs ichki yopiq bino ichida, maktab/bog'cha/kasalxona yaqinida (50 metr), yoki ruxsat etilmagan maydonda sigaret, elektron sigaret (vape), nassvoy tutayotgan yoki ushlab turgan holat bor-yo'qligini aniqla.
+   - Huquqiy asos: O'zbekiston MJK 51-5-modda
+   - Jarima: BHMning 0.5-1 baravari (187,500–375,000 so'm), takroriy holat 1-3 baravari (375,000–1,125,000 so'm)
+
+Agar ikkala qoidabuzarlik ham bo'lsa, eng og'irini asosiy sifatida ko'rsat.
+
+FAQAT JSON formatda javob ber, boshqa hech qanday matn yo markdown yo'q:
+
+{"violation_detected": true yoki false, "violation_type": "CHIQINDI" yoki "CHEKISH" yoki "CHIQINDI_VA_CHEKISH" yoki "YOQ", "confidence": 0-100, "category": "qisqa toifa nomi", "legal_basis": "tegishli modda yoki 'Qoidabuzarlik aniqlanmadi'", "estimated_fine": "summa yoki 'Talab qilinmaydi'", "description": "2-3 gapli o'zbek tilida tushuntirish"}`
+          }
+        ]
+      }]
+    })
+  });
+
+  const data = await response.json();
+  const textBlock = data.content.find(b => b.type === 'text');
+  let raw = textBlock ? textBlock.text : '{}';
+  raw = raw.replace(/```json|```/g, '').trim();
+  return JSON.parse(raw);
+}
+
+// ===================== RENDER =====================
+function renderResult(result, source) {
+  document.getElementById('resultEmpty').style.display = 'none';
+  const card = document.getElementById('resultCard');
+  card.classList.add('active');
+
+  const verdict = document.getElementById('verdict');
+  const icon    = document.getElementById('verdictIcon');
+  const text    = document.getElementById('verdictText');
+
+  if (result.violation_detected) {
+    verdict.className = 'verdict violation';
+    const vtype = (result.violation_type || '').toUpperCase();
+    if (vtype === 'CHEKISH') {
+      icon.textContent = '🚬'; text.textContent = 'CHEKISH QOIDABUZARLIGI';
+    } else if (vtype === 'CHIQINDI_VA_CHEKISH') {
+      icon.textContent = '⚠'; text.textContent = 'CHIQINDI + CHEKISH ANIQLANDI';
+    } else {
+      icon.textContent = '⚠'; text.textContent = 'QOIDABUZARLIK ANIQLANDI';
+    }
+  } else {
+    verdict.className = 'verdict clean';
+    icon.textContent = '✓'; text.textContent = 'HUDUD TOZA';
+  }
+
+  const conf = Math.max(0, Math.min(100, Number(result.confidence) || 0));
+  document.getElementById('confVal').textContent = conf + '%';
+  document.getElementById('confFill').style.width = conf + '%';
+  document.getElementById('confFill').style.background = result.violation_detected ? 'var(--red)' : 'var(--green)';
+
+  document.getElementById('categoryVal').textContent = result.category     || '—';
+  document.getElementById('legalVal').textContent    = result.legal_basis  || '—';
+  document.getElementById('fineVal').textContent     = result.estimated_fine || '—';
+  document.getElementById('descVal').textContent     = result.description  || '';
+
+  scanCount++;
+  const log  = document.getElementById('log');
+  const item = document.createElement('div');
+  item.className = 'log-item';
+  const time = new Date().toLocaleTimeString('uz-UZ');
+  item.innerHTML = `<span>#${String(scanCount).padStart(3,'0')} · ${time} [${source}]</span>
+    <span class="log-tag ${result.violation_detected ? 'v' : 'c'}">${result.violation_detected ? 'BUZILISH' : 'TOZA'}</span>`;
+  log.prepend(item);
+}
+</script>
+</body>
+</html>
